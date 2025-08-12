@@ -2,6 +2,7 @@ const meta = require('../config/meta');
 const Message = require('../models/Message');
 const Contact = require('../models/Contact');
 const logger = require('../config/logger');
+const Task = require('../models/Task');
 
 function verifyWebhook(req, res) {
   const verifyToken = meta.verifyToken;
@@ -63,8 +64,50 @@ async function receiveWebhook(req, res) {
 
           if (type === 'text') {
             await Message.create({ ...baseDoc, text: msg.text?.body, waMessageId: msg.id });
+            // Parse simple commands: "#<taskId> done|start|note ..."
+            try {
+              const text = (msg.text?.body || '').trim();
+              const match = text.match(/^#(\w+)\s+(done|start|note)\b(.*)$/i);
+              if (match) {
+                const [, taskId, cmdRaw, rest] = match;
+                const cmd = cmdRaw.toLowerCase();
+                if (cmd === 'done') {
+                  await Task.findOneAndUpdate(
+                    { taskId },
+                    { status: 'done', $push: { updates: { byWaId: waId, at: new Date(), action: 'done' } } },
+                    { upsert: true }
+                  );
+                } else if (cmd === 'start') {
+                  await Task.findOneAndUpdate(
+                    { taskId },
+                    { status: 'in_progress', $push: { updates: { byWaId: waId, at: new Date(), action: 'start' } } },
+                    { upsert: true }
+                  );
+                } else if (cmd === 'note') {
+                  const note = rest?.trim();
+                  await Task.findOneAndUpdate(
+                    { taskId },
+                    { $push: { notes: { text: note, byWaId: waId }, updates: { byWaId: waId, at: new Date(), action: 'note', note } } },
+                    { upsert: true }
+                  );
+                }
+              }
+            } catch (_) {}
           } else if (type === 'image' || type === 'audio' || type === 'document' || type === 'video' || type === 'sticker') {
             await Message.create({ ...baseDoc, mediaId: msg[type]?.id, waMessageId: msg.id });
+            // If caption contains #<taskId>, attach as photo evidence
+            try {
+              const caption = (msg.caption || msg[type]?.caption || '').trim();
+              const capMatch = caption.match(/^#(\w+)/);
+              if (capMatch) {
+                const taskId = capMatch[1];
+                await Task.findOneAndUpdate(
+                  { taskId },
+                  { $push: { photos: { messageId: msg.id, mediaId: msg[type]?.id, byWaId: waId } } },
+                  { upsert: true }
+                );
+              }
+            } catch (_) {}
           } else {
             await Message.create({ ...baseDoc, waMessageId: msg.id });
           }

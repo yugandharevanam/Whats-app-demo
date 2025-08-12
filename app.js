@@ -10,6 +10,7 @@ const { authLimiter } = require("./src/middlwares/rateLimiter");
 const routes = require('./src/routers/v1')
 const { sendMessage } = require('./src/controllers/sendMessage');
 const { listMessages, listConversations, listContacts, createContact } = require('./src/controllers/messages');
+const { createTask, listTasks, updateTaskStatus } = require('./src/controllers/tasks');
 const { verifyWebhook, receiveWebhook } = require('./src/controllers/receiveWebhook');
 const { getMediaProxy } = require('./src/services/mediaProxy');
 const { upload, uploadsDir } = require('./src/middlwares/upload');
@@ -44,6 +45,10 @@ app.get('/api/messages', listMessages);
 app.get('/api/conversations', listConversations);
 app.get('/api/contacts', listContacts);
 app.post('/api/contacts', express.json(), createContact);
+// Tasks
+app.post('/api/tasks', express.json(), createTask);
+app.get('/api/tasks', listTasks);
+app.patch('/api/tasks/:taskId', express.json(), updateTaskStatus);
 // Media proxy and upload
 app.get('/api/media/:mediaId', getMediaProxy);
 app.post('/api/upload', upload.single('file'), (req, res) => {
